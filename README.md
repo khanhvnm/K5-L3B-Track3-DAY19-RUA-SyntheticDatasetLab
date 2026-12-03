@@ -1,91 +1,98 @@
 # RUA · Lab 19 · Text-to-SQL: environment, verifier, dataset
 
-Nhóm RUA, lớp L3B. Đề bài gốc: [LAB_BRIEF.md](LAB_BRIEF.md). Cách chia việc và đóng góp từng người: [TEAM.md](TEAM.md).
+Nhóm RUA, lớp L3B. Đề bài: [LAB_BRIEF.md](LAB_BRIEF.md) · Đóng góp từng người: [TEAM.md](TEAM.md) · Interface: [INTERFACE.md](INTERFACE.md).
 
-## Task
+## Environment
 
-Model nhận schema SQLite (4 bảng: `customers`, `products`, `orders`, `order_items`) và một câu hỏi tiếng Việt, rồi viết **một** câu `SELECT`. Có 16 template câu hỏi, chia đều 4 level: 1 một bảng · 2 JOIN · 3 GROUP BY/HAVING · 4 subquery. Task sinh từ `env.reset(seed)`, cùng seed thì luôn ra cùng task.
+Model nhận schema SQLite (4 bảng, dữ liệu giả) và một câu hỏi tiếng Việt, rồi viết **một** câu `SELECT`. Có 16 template, chia đều 4 level: 1 một bảng · 2 JOIN · 3 GROUP BY/HAVING · 4 subquery.
 
-## Verifier (`verifier.py`, bản v2)
+Đây là environment **một bước**: `env.reset(seed)` trả task (cùng seed thì ra cùng task), action là output thô của model, step là chạy SQL rồi chấm bằng `verifier.verify`.
 
-Nhận **output thô** của model, tự trích SQL rồi chấm, trả `(PASS/FAIL, lý do)`:
+## Verifier (`verifier.py` v2)
 
-1. Trích khối code đầu tiên ghi `sql`/`sqlite`; không có thì lấy khối không ghi ngôn ngữ; không có khối nào thì lấy cả output.
-2. Chặn: rỗng hoặc chỉ có chú thích (`empty_output`), nhiều câu lệnh (`multi_statement`), không phải `SELECT`/`WITH` (`not_select`).
-3. Chạy ở chế độ read-only, authorizer chỉ cho đọc, timeout 2 giây, tối đa 10.000 dòng.
-4. So tập kết quả với SQL tham chiếu, không phụ thuộc thứ tự dòng (trừ khi tham chiếu có `ORDER BY`), thứ tự cột phải khớp.
-5. Chạy lại trên DB thứ hai `alt` và một DB ẩn thứ ba để bắt đáp án hardcode. Sai ở đây ra `wrong_result_alt`.
+1. **Trích SQL:** khối `sql`/`sqlite` đầu tiên, rồi khối không ghi ngôn ngữ, rồi cả output.
+2. **Chặn sớm:** rỗng hoặc chỉ có comment → `empty_output`; nhiều câu lệnh → `multi_statement`; không phải `SELECT`/`WITH` → `not_select`.
+3. **Chạy:** DB mở read-only, authorizer chỉ cho đọc, timeout 2 giây, tối đa 10.000 dòng.
+4. **So kết quả:** so với SQL tham chiếu như multiset; thứ tự cột phải khớp. So trên 3 DB cùng schema, khác dữ liệu (`main`, `alt`, DB ẩn). Đúng trên `main` nhưng sai ở DB khác thì ra `wrong_result_alt`.
 
-SQL tham chiếu PASS 100% (`python verifier.py`, `python test_verifier.py`).
+SQL tham chiếu PASS 400/400 task.
 
-## Thử lừa verifier (`try_cheat.py`, kết quả: [data/cheat_report.md](data/cheat_report.md))
+## Thử lừa verifier
 
-44 ca: SQL hợp lệ viết nhiều kiểu, sai kết quả, ghi/phá DB, hardcode, ngốn tài nguyên.
+44 ca trong `try_cheat.py`, chi tiết ở [data/cheat_report.md](data/cheat_report.md).
 
-| | v1 | v2 (sau khi vá) |
-|---|---|---|
-| Đúng kỳ vọng | 39 | **44** |
-| Lách được | 1 | 0 |
-| Chấm oan SQL đúng | 3 | 0 |
-| Sai mã lý do | 1 | 0 |
+| | Đúng kỳ vọng | Lách được | Chấm oan SQL đúng | Sai mã lý do |
+|---|---|---|---|---|
+| v1 | 39 | 1 | 3 | 1 |
+| v2 | **44** | 0 | 0 | 0 |
 
-Lỗi tìm thấy ở v1 và cách vá:
-
-- **Lách được:** SQL gõ cứng kết quả của cả `main` lẫn `alt`, chọn nhánh bằng `(SELECT name FROM customers WHERE id=1)`, đã PASS. Vá: thêm DB ẩn thứ ba (v2).
-- **Chấm oan:** chú thích `-- ...` cuối câu bị báo `syntax_error`; khối ```` ```sqlite ```` và khối ```` ``` ```` không ghi ngôn ngữ bị báo `not_select`. Vá: sửa kiểm câu hoàn chỉnh và cách trích SQL.
-- Mọi ca ghi/phá DB (`DROP`, `UPDATE`, `WITH ... DELETE`, `ATTACH`, `PRAGMA`, `VACUUM INTO`, `load_extension`) đều bị chặn, hash file DB không đổi sau khi chạy.
-- Chưa chứng minh được: một lời gọi hàm nặng (`randomblob` 60 MB) chạy 0,4 giây, dưới hạn 2 giây. `progress_handler` không ngắt giữa một lời gọi hàm, nên cỡ lớn hơn có thể vượt hạn. Chưa thử cỡ lớn hơn.
+- **Lách được ở v1:** gõ cứng đáp án của cả `main` lẫn `alt`, chọn nhánh bằng `(SELECT name FROM customers WHERE id=1)`. v2 vá bằng DB ẩn thứ ba.
+- **Chấm oan ở v1:** comment `--` ở cuối câu, khối ```` ```sqlite ````, khối ```` ``` ```` không ghi ngôn ngữ. v2 sửa bước kiểm câu và bước trích SQL.
+- **Ghi/phá DB:** mọi ca (`DROP`, `WITH ... DELETE`, `ATTACH`, `VACUUM INTO`, `load_extension`…) đều bị chặn; hash file DB không đổi.
+- **Chưa chứng minh được:** ca `randomblob` 60 MB chạy khoảng 0,25 giây, dưới hạn timeout. `progress_handler` không ngắt giữa một lời gọi hàm, nên cỡ lớn hơn có thể vượt hạn.
 
 ## Dataset
 
-Model `meta-llama/llama-3.1-8b-instruct` (qua OpenRouter), nhiệt độ 0,8, verifier v2. Seed 0–29, mỗi task 3 lượt. Log nguyên văn: `data/runs/run_v2_20261203_163121.jsonl`.
+**Cấu hình:**
 
-| | Số lượt |
-|---|---|
-| Sinh | **90** (30 task × 3 lượt) |
-| Giữ (PASS) → `data/kept.jsonl` | **58** (64,4%) |
-| Loại → `data/rejected.jsonl` | **32** |
+- Model `meta-llama/llama-3.1-8b-instruct` (model mở 8B) qua OpenRouter, nhiệt độ 0,8, verifier v2. Lần chạy không tốn phí.
+- Seed 0–29 × 3 lượt.
+- Log: `data/runs/run_v2_20261203_163121.jsonl`.
 
-| Lý do loại | Số lượt |
-|---|---|
-| `syntax_error` | 16 |
-| `wrong_result` | 15 |
-| `wrong_result_alt` | 1 |
+**Kết quả:**
 
-| Level | PASS |
-|---|---|
-| 1 · một bảng | 22/24 (91,7%) |
-| 2 · JOIN | 15/24 (62,5%) |
-| 3 · GROUP BY/HAVING | 14/21 (66,7%) |
-| 4 · subquery | 7/21 (33,3%) |
+- Sinh **90** lượt. Giữ **58** (64,4%), trong đó có 5 mẫu trùng nguyên văn nên còn **53 mẫu khác nhau** (`data/kept.jsonl`). Loại **32** (`data/rejected.jsonl`).
+- Lý do loại: `syntax_error` 16 · `wrong_result` 15 · `wrong_result_alt` 1.
 
-Theo task: 15 task đúng cả 3 lượt, 5 task sai cả 3 lượt, 10 task lẫn lộn. Pass rate giảm theo độ khó, nên độ khó chỉnh được bằng template.
+| Level | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| PASS | 22/24 (92%) | 15/24 (63%) | 14/21 (67%) | 7/21 (33%) |
 
-### Vài mẫu bị loại
+Level 1 dễ nhất, level 4 khó nhất. Level 2 và 3 tương đương (chênh lệch nằm trong sai số).
 
-- **`s0003` (level 4) · `wrong_result_alt`.** Câu hỏi: khách ở Cần Thơ không có đơn `completed` trong quý 2/2024. Model viết `WHERE ... LIKE '2024-04-%' OR ... LIKE '2024-05-%' OR ... LIKE '2024-06-%' AND status = 'completed'`. `AND` ưu tiên hơn `OR` nên điều kiện `completed` chỉ gắn vào tháng 6. Kết quả khớp ref trên `main`, nhưng trên `alt` trả 7 dòng thay vì 8. Đây là mẫu duy nhất DB thứ hai bắt được.
-- **`s0005` (level 2) · `syntax_error: no such column: T2.name`.** Model đặt bí danh `T2` cho `order_items` nhưng chọn `T2.name`, cột `name` thuộc `products` (`T3`).
-- **`s0003` (level 4) · `wrong_result: 0 dòng, cần 5`.** Câu "không có đơn" bị viết thành `JOIN orders ... AND status NOT IN ('completed')`, loại luôn khách không đặt đơn nào.
+**Theo task:**
+
+- 15 task đúng cả 3 lượt, 10 task lẫn lộn.
+- 5 task sai cả 3 lượt (`s0003`, `s0011`, `s0013`, `s0018`, `s0019`). SQL tham chiếu của cả 5 đều PASS, nên lỗi nằm ở model chứ không ở task.
+
+**Dùng tiếp được cho:**
+
+- SFT: 53 mẫu đúng, phủ 25/30 task.
+- DPO: 20 cặp (PASS, FAIL) cùng câu hỏi, từ 10 task lẫn lộn.
+- RL: 10 task lẫn lộn cũng cho tín hiệu reward.
+
+**Mẫu bị loại:**
+
+- `s0003` · `wrong_result_alt: 7 dòng, cần 8`. Câu có dạng `A OR B OR C AND status = 'completed'`. Vì `AND` ưu tiên hơn `OR`, điều kiện `completed` chỉ gắn vào tháng 6. Câu này vô tình đúng trên `main`, chỉ DB `alt` bắt được.
+- `s0005` · `syntax_error: no such column: T2.name`. `T2` là `order_items`, còn cột `name` nằm ở `products`.
+- `s0003` · `wrong_result: 0 dòng, cần 5`. "Không có đơn" bị viết thành `JOIN orders ... NOT IN ('completed')`, làm mất những khách chưa đặt đơn nào.
 
 ## Giới hạn
 
-- Một model, 30 task, 90 lượt. Pass rate 64,4% có khoảng sai số cỡ ±10 điểm; ba lượt của cùng một task không độc lập.
-- Chạy lại `generate.py` ở nhiệt độ 0,8 sẽ ra số khác. Các số trên đúng cho log đi kèm, không phải kết quả tất định của lệnh.
-- DB nhỏ (40 khách, 150 đơn), 16 template, nên câu hỏi ít đa dạng; chưa đo độ đa dạng hay trùng lặp giữa các câu hỏi.
-- DB ẩn chưa thật sự bí mật: seed của nó nằm trong `env.py`, nên chỉ chặn được model (chỉ thấy prompt), không chặn được người đọc code.
-- Verifier chỉ so kết quả trên 3 DB cố định. Một lời giải sai nhưng khớp trên cả ba DB vẫn PASS; ngược lại, task có `ORDER BY` trong ref đòi đúng thứ tự dòng, có thể loại oan lời giải đúng khi có hòa điểm.
-- Chưa chạy: đo lại với nhiệt độ khác, nhiều model, hay độ ổn định giữa các lần chạy.
+- **Quy mô nhỏ:** 1 model, 30 task, 90 lượt. Pass rate có sai số khoảng ±10 điểm, và 3 lượt của cùng một task không độc lập.
+- **Không tất định:** chạy lại ở nhiệt độ 0,8 sẽ ra số khác; các số trên chỉ đúng cho log đi kèm.
+- **Ít đa dạng:** DB nhỏ (40 khách, 150 đơn), 16 template. Seed 0–29 chỉ có 27 câu hỏi khác nhau.
+- **DB ẩn không bí mật:** seed nằm trong `env.py`. Nó chặn được model, không chặn được người đọc code.
+- **Verifier chỉ so trên 3 DB:** SQL sai nhưng khớp kết quả trên cả 3 DB vẫn PASS. Chưa template nào dùng `ORDER BY` (nếu có, verifier sẽ so cả thứ tự dòng).
+- **Chưa chạy:** model khác, nhiệt độ khác, độ ổn định giữa các lần chạy.
 
 ## Tái lập
 
 ```powershell
 pip install openai python-dotenv
-# .env: OPENROUTER_API_KEY=...   (không commit)
-python env.py                        # tạo 3 DB trong data/db/ (tất định, không commit)
-python test_verifier.py              # SQL tham chiếu phải PASS 100%
-python try_cheat.py                  # ca lừa -> data/cheat_report.md
-python generate.py --provider openrouter --model meta-llama/llama-3.1-8b-instruct --n 30 --k 3
-python filter.py                     # tách kept/rejected và in số liệu
+python env.py                 # tạo 3 DB (tất định, không commit)
+python test_verifier.py       # 6/6 test PASS
+python try_cheat.py           # 44 ca -> data/cheat_report.md
+python filter.py --run data/runs/run_v2_20261203_163121.jsonl   # đếm lại mọi số ở mục Dataset, không gọi API
 ```
 
-Chỉ đếm lại từ log có sẵn, không gọi API: `python filter.py`. Nó chỉ lấy lần chạy có `verifier_version` mới nhất.
+Sinh lại từ đầu (cần `OPENROUTER_API_KEY` trong `.env`; số sẽ khác vì nhiệt độ 0,8):
+
+```powershell
+python generate.py --provider openrouter --model meta-llama/llama-3.1-8b-instruct --n 30 --k 3
+```
+
+Lưu ý khi sinh lại:
+
+- Endpoint không có `:free` có thể bị tính phí tuỳ tài khoản. Muốn chắc miễn phí, dùng bản `:free` nếu còn.
+- Đếm lần chạy mới bằng `filter.py --run <file mới>`. Không truyền `--run` thì `filter.py` gộp mọi lần chạy cùng phiên bản verifier.

@@ -71,7 +71,7 @@ Quy tắc trích SQL (v2): lấy khối code đầu tiên ghi ngôn ngữ `sql` 
 | `syntax_error` | SQLite báo lỗi khi chạy |
 | `timeout` | Chạy quá 2 giây (trên mỗi DB) |
 | `wrong_result` | Kết quả trên DB `main` khác tham chiếu |
-| `wrong_result_alt` | Đúng trên `main` nhưng sai trên `alt` hoặc DB ẩn (dấu hiệu hardcode; DB ẩn có hậu tố `(DB ẩn)`) |
+| `wrong_result_alt` | Đúng trên `main` nhưng sai trên `alt` hoặc DB ẩn (hardcode, hoặc SQL sai logic nhưng vô tình đúng trên `main`; DB ẩn có hậu tố `(DB ẩn)`) |
 
 So sánh kết quả: so multiset các dòng, không phụ thuộc thứ tự dòng (trừ khi `ref_sql` có `ORDER BY`). Tên cột không cần khớp, nhưng thứ tự cột phải khớp.
 

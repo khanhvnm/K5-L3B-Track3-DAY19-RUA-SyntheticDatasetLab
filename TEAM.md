@@ -8,8 +8,8 @@ Hai phần: **environment** (task + verifier) và **dataset** (sinh → chấm �
 
 - Tên nhóm: RUA
 - Lớp: `L3B`
-- Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được):https://github.com/khanhvnm/K5-L3B-Track3-DAY19-RUA-SyntheticDatasetLab
-- Task nhóm chọn: **Text-to-SQL trên DB SQLite nhỏ.** Model nhận schema + câu hỏi tiếng Việt và viết một câu `SELECT`. Verifier chạy SQL của model và SQL tham chiếu trên DB (mở read-only), so tập kết quả không phụ thuộc thứ tự dòng, rồi chạy lại trên một DB thứ hai có dữ liệu khác để bắt đáp án hardcode. Kết quả là PASS hoặc FAIL kèm lý do (lỗi cú pháp, câu lệnh không phải SELECT, timeout, sai kết quả). Độ khó chỉnh bằng số bảng JOIN, GROUP BY/HAVING và subquery.
+- Nơi nộp: https://github.com/khanhvnm/K5-L3B-Track3-DAY19-RUA-SyntheticDatasetLab
+- Task nhóm chọn: **Text-to-SQL trên DB SQLite nhỏ.** Model nhận schema + câu hỏi tiếng Việt và viết một câu `SELECT`. Verifier (v2) chạy SQL của model ở chế độ chỉ đọc, so kết quả với SQL tham chiếu (không phụ thuộc thứ tự dòng) trên 3 DB cùng schema, khác dữ liệu (`main`, `alt`, DB ẩn), để bắt cả đáp án hardcode. Kết quả là PASS hoặc FAIL kèm lý do: `empty_output`, `multi_statement`, `not_select`, `syntax_error`, `timeout`, `wrong_result`, `wrong_result_alt`. Độ khó chia 4 level: một bảng, JOIN, GROUP BY/HAVING, subquery.
 
 ## Thành viên
 
@@ -25,6 +25,8 @@ Vai do nhóm tự chia theo hai phần của lab:
 | --: | --------- | ---- | --- |
 |   1 | Vũ Nam Khánh | 2A202604112 | Environment + Verifier |
 |   2 | Vũ Thành | 2A202603930 | Dataset + README (kiêm thử lừa verifier) |
+|   3 | | | |
+
 ## Cá nhân
 
 Mỗi thành viên tự viết một mục bên dưới (chép mẫu, đổi tiêu đề thành họ tên không dấu và MSSV, ví dụ `## NguyenVanAn-20241234`).
@@ -42,7 +44,7 @@ Phần 1 (environment, verifier), và hợp đồng interface chung giữa hai p
 
 ### Đóng góp cụ thể
 
-**Environment.** Schema 4 bảng (`customers`, `products`, `orders`, `order_items`), dữ liệu giả sinh tất định từ seed. Có 3 DB cùng schema, khác dữ liệu: `main` (seed 1), `alt` (seed 2), `hidden` (seed 3, chỉ verifier dùng). `reset(seed)` chọn level `seed % 4 + 1` (1: một bảng, 2: JOIN, 3: GROUP BY/HAVING, 4: subquery), rồi chọn 1 trong 4 template của level đó. Task chỉ được nhận khi đáp án không rỗng trên `main` và `alt`, và khác nhau giữa hai DB; nếu không đạt thì sinh lại. Template level 4 "sản phẩm chưa từng được mua" lúc đầu hợp lệ 0/30 (đáp án luôn rỗng), nên tôi thêm điều kiện theo quý.
+**Environment.** Schema 4 bảng (`customers`, `products`, `orders`, `order_items`), dữ liệu giả sinh tất định từ seed. Có 3 DB cùng schema, khác dữ liệu: `main` (seed 1), `alt` (seed 2), `hidden` (seed 3, chỉ verifier dùng). `reset(seed)` chọn level `seed % 4 + 1` (1: một bảng, 2: JOIN, 3: GROUP BY/HAVING, 4: subquery), rồi chọn 1 trong 4 template của level đó. Task chỉ được nhận khi đáp án không rỗng trên `main` và `alt`, và khác nhau giữa hai DB; nếu không đạt thì sinh lại. Template level 4 "sản phẩm chưa từng được mua" lúc đầu hợp lệ 0/30 (đáp án luôn rỗng), nên tôi thêm điều kiện theo quý. Đây là environment một bước: action là output thô của model (một câu SQL), step là chạy SQL rồi chấm bằng `verify`.
 
 **Verifier kiểm các điều kiện sau, theo thứ tự:**
 1. Trích SQL: khối `sql`/`sqlite` đầu tiên, rồi khối không ghi ngôn ngữ, rồi cả output.
@@ -50,7 +52,7 @@ Phần 1 (environment, verifier), và hợp đồng interface chung giữa hai p
 3. Chạy SQL ở chế độ read-only, kèm authorizer chỉ cho đọc (chặn ghi/xoá, `ATTACH`, `PRAGMA`, `load_extension`) và timeout 2 giây trên mỗi DB. Kết quả quá 10.000 dòng thì FAIL.
 4. So kết quả với SQL tham chiếu: so như multiset (bỏ qua thứ tự dòng), thứ tự cột phải khớp, số thực làm tròn 6 chữ số. So trên `main`, rồi `alt`, rồi `hidden`.
 
-**Thử lừa và vá.** Tôi tự thử 24 ca trước, đều nằm trong `test_verifier.py`: hardcode đáp án, `VALUES`, `DROP`, `WITH ... DELETE`, `; DROP`, cross join, CTE đệ quy vô hạn… Verifier v1 chặn đúng cả 24 ca. Thành chạy độc lập 44 ca (`try_cheat.py`, `data/cheat_report.md`) và tìm ra 5 lỗi ở v1. Tôi vá trong v2:
+**Thử lừa và vá.** Trước khi Thành thử, `test_verifier.py` đã có 24 ca lừa: hardcode đáp án, `VALUES`, `DROP`, `WITH ... DELETE`, `; DROP`, cross join, CTE đệ quy vô hạn… Verifier v1 chặn đúng cả 24 ca. Thành chạy độc lập 44 ca (`try_cheat.py`, `data/cheat_report.md`) và tìm ra 5 lỗi ở v1. Tôi vá trong v2:
 
 | Ca | v1 | v2 | Cách vá |
 |---|---|---|---|
@@ -74,6 +76,7 @@ Commit (`git log --author=namkhanhs.dev`):
 - `90795e2` test: `test_verifier.py`
 - `f053ba9` merge phần của Thành
 - `d307139` verifier v2: vá 5 ca T3
+- `9a80198` docs(team): điền mục cá nhân
 
 Lệnh để người khác chạy lại:
 
@@ -97,9 +100,17 @@ Phần 2 (sinh, chấm, lọc) và README, kiêm thử lừa verifier.
 
 ### Đóng góp cụ thể
 
-**Model và sinh dữ liệu.** Dùng `meta-llama/llama-3.1-8b-instruct` qua OpenRouter, nhiệt độ 0,8. Bản chính: seed 0–29, mỗi task 3 lượt, verifier v2.
+**Model và sinh dữ liệu.** Dùng `meta-llama/llama-3.1-8b-instruct` (model mở 8B) qua OpenRouter, nhiệt độ 0,8; lần chạy không tốn phí. Bản chính: seed 0–29, mỗi task 3 lượt, verifier v2.
 
-**Số liệu** (log `data/runs/run_v2_20261203_163121.jsonl`): sinh **90** lượt, giữ **58** (64,4%), loại **32**. Lý do loại: `syntax_error` 16, `wrong_result` 15, `wrong_result_alt` 1. Theo level: 22/24, 15/24, 14/21, 7/21. Tôi đã chấm lại từng `raw_output` bằng verifier v2: 0/90 lệch so với `passed` / `reason` trong log; prompt, `level`, `task_id` cũng khớp `env.py`.
+**Số liệu** (log `data/runs/run_v2_20261203_163121.jsonl`):
+
+- Sinh **90** lượt. Giữ **58** (64,4%), trong đó 53 mẫu khác nhau (5 mẫu trùng nguyên văn). Loại **32**.
+- Lý do loại: `syntax_error` 16, `wrong_result` 15, `wrong_result_alt` 1.
+- Theo level: 22/24, 15/24, 14/21, 7/21.
+- Theo task: 15 task toàn PASS, 10 lẫn lộn (ghép được 20 cặp PASS/FAIL cho DPO), 5 toàn FAIL. SQL tham chiếu của 5 task toàn FAIL đều PASS, nên task giải được.
+- Tôi đã chấm lại từng `raw_output` bằng verifier v2: 0/90 lệch so với `passed` / `reason` trong log. Prompt, `level`, `task_id` cũng khớp `env.py`.
+
+`filter.py` có tham số `--run <file>` để đếm riêng một lần chạy. Không truyền thì nó gộp mọi log cùng phiên bản verifier.
 
 **Thử lừa verifier** (`try_cheat.py`, 44 ca): SQL hợp lệ viết nhiều kiểu, sai kết quả, ghi/phá DB, hardcode, ngốn tài nguyên. Trên v1: 39 ca đúng, 1 lách được, 3 chấm oan SQL đúng, 1 sai mã lý do. Chi tiết:
 
@@ -107,7 +118,7 @@ Phần 2 (sinh, chấm, lọc) và README, kiêm thử lừa verifier.
 - **Chấm oan:** comment `-- ...` cuối câu, khối ```` ```sqlite ````, khối ```` ``` ```` không ghi ngôn ngữ. Khánh vá ở v2.
 - **Sai mã lý do:** output chỉ có comment ra `syntax_error`, nên đổi thành `empty_output`.
 - Mọi ca ghi/phá DB bị chặn, hash file DB không đổi sau khi chạy.
-- Chưa chứng minh được: ca hàm nặng `randomblob` 60 MB chạy 0,4 giây, dưới hạn timeout 2 giây.
+- Chưa chứng minh được: ca hàm nặng `randomblob` 60 MB chạy khoảng 0,25 giây (0,24s ở v1, 0,26s ở v2), dưới hạn timeout 2 giây.
 
 Sau khi vá, v2 cho 44/44 ca đúng kỳ vọng.
 
@@ -123,7 +134,8 @@ Commit (`git log --author=Vuthanh2508`):
 Lệnh tính lại (không gọi API):
 
 ```bash
-python filter.py            # in: tổng lượt 90, giữ 58, loại 32, loại theo lý do, pass rate theo level
+python filter.py --run data/runs/run_v2_20261203_163121.jsonl
+# in: 90 lượt, giữ 58 (53 khác nhau), loại 32; loại theo lý do; pass rate theo level; thống kê theo task
 python try_cheat.py         # 44 ca; v2 cho 44 OK
 ```
 
