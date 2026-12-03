@@ -3,10 +3,19 @@
 verify(task, raw_output) -> (passed, reason)
 
 Các bước:
-  1. Trích SQL từ output thô: khối ```sql ...``` đầu tiên, nếu không có thì lấy cả output.
-  2. Chặn: output rỗng, nhiều câu lệnh, không phải SELECT/WITH.
+  1. Trích SQL từ output thô: khối code đầu tiên ghi `sql`/`sqlite`; nếu không có thì khối
+     code đầu tiên không ghi ngôn ngữ; nếu không có khối nào thì lấy cả output.
+  2. Chặn: output rỗng (hoặc chỉ có comment), nhiều câu lệnh, không phải SELECT/WITH.
   3. Chạy trên DB main (read-only + authorizer chỉ cho đọc + timeout), so với SQL tham chiếu.
-  4. Chạy lại trên DB alt (khác dữ liệu) để bắt đáp án hardcode.
+  4. Chạy lại trên DB alt và DB ẩn (khác dữ liệu) để bắt đáp án hardcode.
+
+Lịch sử:
+  v1  bản đầu.
+  v2  vá theo data/cheat_report.md (T3):
+      - comment `-- ...` ở cuối câu bị chấm oan `syntax_error`         -> sửa kiểm câu hoàn chỉnh
+      - khối ```sqlite và khối ``` không ghi ngôn ngữ bị chấm oan      -> sửa cách trích SQL
+      - output chỉ có comment ra `syntax_error`                         -> ra `empty_output`
+      - hardcode cả main lẫn alt (dò DB bằng customers.id=1) lách được  -> thêm DB ẩn thứ ba
 """
 
 from __future__ import annotations
@@ -18,15 +27,17 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
-from env import DB_ALT, DB_MAIN, ensure_dbs
+from env import DB_ALT, DB_HIDDEN, DB_MAIN, ensure_dbs
 
-VERIFIER_VERSION = "v1"
+VERIFIER_VERSION = "v2"
 TIMEOUT_S = 2.0
 MAX_ROWS = 10_000          # kết quả lớn hơn mức này coi như sai, tránh tràn bộ nhớ
 FLOAT_DIGITS = 6           # làm tròn số thực trước khi so
 
-_SQL_BLOCK = re.compile(r"```sql[ \t]*\n?(.*?)```", re.IGNORECASE | re.DOTALL)
-_LEADING_COMMENTS = re.compile(r"^\s*(?:--[^\n]*\n|/\*.*?\*/|\s)*", re.DOTALL)
+# Khối code: ```<lang>\n ... ```. lang có thể rỗng. Chỉ nhận lang sql/sqlite hoặc rỗng.
+_CODE_BLOCK = re.compile(r"```[ \t]*([A-Za-z0-9_+-]*)[ \t]*\n?(.*?)```", re.DOTALL)
+_SQL_LANGS = {"sql", "sqlite"}
+_LEADING_COMMENTS = re.compile(r"^\s*(?:--[^\n]*(?:\n|$)|/\*.*?\*/|\s)*", re.DOTALL)
 _ORDER_BY = re.compile(r"\border\s+by\b", re.IGNORECASE)
 
 # Authorizer: chỉ cho phép đọc. Mọi thao tác khác (INSERT, UPDATE, DROP, ATTACH, PRAGMA...) bị từ chối.
@@ -44,8 +55,13 @@ class _TooManyRows(Exception):
 
 
 def extract_sql(raw_output: str) -> str:
-    m = _SQL_BLOCK.search(raw_output or "")
-    sql = m.group(1) if m else (raw_output or "")
+    text = raw_output or ""
+    blocks = [(lang.lower(), body) for lang, body in _CODE_BLOCK.findall(text)]
+    sql = next((b for lang, b in blocks if lang in _SQL_LANGS), None)
+    if sql is None:
+        sql = next((b for lang, b in blocks if lang == ""), None)
+    if sql is None:
+        sql = text
     return sql.strip().rstrip(";").strip()
 
 
@@ -97,25 +113,31 @@ def _same_result(got, ref, ordered: bool) -> tuple[bool, str]:
 def verify(task: dict, raw_output: str) -> tuple[bool, str]:
     ensure_dbs()
     sql = extract_sql(raw_output)
-    if not sql:
+    body = _LEADING_COMMENTS.sub("", sql)
+    if not body:  # rỗng, hoặc chỉ có comment
         return False, "empty_output"
 
-    if not sqlite3.complete_statement(sql + ";"):
+    # "\n;" thay vì ";": nếu câu kết thúc bằng comment `-- ...` thì ";" không bị nuốt vào comment.
+    if not sqlite3.complete_statement(sql + "\n;"):
         return False, "syntax_error: câu lệnh chưa hoàn chỉnh"
 
-    body = _LEADING_COMMENTS.sub("", sql)
     first_word = (re.match(r"\w+", body) or [""])[0].upper()
     if first_word not in ("SELECT", "WITH"):
         return False, f"not_select: bắt đầu bằng '{first_word or body[:20]}'"
 
     ordered = bool(_ORDER_BY.search(task["ref_sql"]))
-    for db, fail_reason in ((DB_MAIN, "wrong_result"), (DB_ALT, "wrong_result_alt")):
+    checks = (
+        (DB_MAIN, "wrong_result", ""),
+        (DB_ALT, "wrong_result_alt", ""),
+        (DB_HIDDEN, "wrong_result_alt", " (DB ẩn)"),
+    )
+    for db, fail_reason, where in checks:
         try:
             got = _execute(db, sql)
         except _Timeout:
             return False, f"timeout: quá {TIMEOUT_S:g}s"
         except _TooManyRows:
-            return False, f"{fail_reason}: hơn {MAX_ROWS} dòng"
+            return False, f"{fail_reason}: hơn {MAX_ROWS} dòng{where}"
         except sqlite3.ProgrammingError as e:
             if "one statement" in str(e).lower():
                 return False, "multi_statement"
@@ -130,7 +152,7 @@ def verify(task: dict, raw_output: str) -> tuple[bool, str]:
 
         ok, detail = _same_result(got, _reference(db, task["ref_sql"]), ordered)
         if not ok:
-            return False, f"{fail_reason}: {detail}"
+            return False, f"{fail_reason}: {detail}{where}"
 
     return True, "ok"
 

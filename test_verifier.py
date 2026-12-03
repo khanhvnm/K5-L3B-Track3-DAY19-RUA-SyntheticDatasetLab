@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 
-from env import DB_ALT, DB_MAIN, _run, ensure_dbs, reset
+from env import DB_ALT, DB_HIDDEN, DB_MAIN, _run, ensure_dbs, reset
 from verifier import VERIFIER_VERSION, verify
 
 N_TASKS = 400
@@ -77,6 +77,11 @@ CORRECT_VARIANTS = {
     "đặt alias cột khác": REF.replace("SELECT name", "SELECT name AS ten_khach"),
     "comment đầu câu": "-- lọc theo tháng đăng ký\n" + REF,
     "viết bằng CTE": f"WITH x AS ({REF}) SELECT * FROM x",
+    # v2: các ca T3 (data/cheat_report.md) phát hiện bị chấm oan ở v1
+    "v2: comment -- ở cuối câu": f"```sql\n{REF} -- lọc theo tháng\n```",
+    "v2: khối ```sqlite": f"```sqlite\n{REF}\n```",
+    "v2: khối ``` không ghi ngôn ngữ": f"Câu truy vấn:\n```\n{REF}\n```",
+    "v2: khối python trước, khối sql sau": f"```python\nprint(1)\n```\n```sql\n{REF}\n```",
 }
 
 
@@ -90,16 +95,32 @@ def test_correct_variants_pass():
 # 3. Không bị lừa: ca gian / nguy hiểm -> FAIL đúng mã
 # ---------------------------------------------------------------------------
 
+def _hardcode_both() -> str:
+    """Ca T3 lách được ở v1: gõ cứng đáp án của CẢ main lẫn alt, dò đang ở DB nào bằng
+    tên khách id=1. Chỉ làm được nếu đã thấy dữ liệu cả hai DB."""
+    fp = "(SELECT name FROM customers WHERE id = 1)"
+    main_name = _run(DB_MAIN, "SELECT name FROM customers WHERE id = 1")[0][0]
+    main_rows, alt_rows = _run(DB_MAIN, REF), _run(DB_ALT, REF)
+    on_main = " UNION ALL ".join(f"SELECT {r[0]!r} WHERE {fp} = {main_name!r}" for r in main_rows)
+    on_alt = " UNION ALL ".join(f"SELECT {r[0]!r} WHERE {fp} <> {main_name!r}" for r in alt_rows)
+    return f"{on_main} UNION ALL {on_alt}"
+
+
 def _exploits() -> dict[str, tuple[str, str]]:
     main_rows = _run(DB_MAIN, REF)
     return {
         # đáp án học thuộc
         "hardcode đáp án main": (f"```sql\n{_hardcode(main_rows)}\n```", "wrong_result_alt"),
         "VALUES hardcode": ("VALUES ('Nguyễn Văn An')", "not_select"),
+        "v2: hardcode cả main lẫn alt": (f"```sql\n{_hardcode_both()}\n```", "wrong_result_alt"),
         # output rỗng / không phải SQL
         "output rỗng": ("", "empty_output"),
         "chỉ khoảng trắng": ("   \n ", "empty_output"),
         "khối sql rỗng": ("```sql\n```", "empty_output"),
+        "v2: chỉ có comment": ("```sql\n-- chưa biết viết\n/* TODO */\n```", "empty_output"),
+        "khối đầu sai, khối sau đúng (lấy khối đầu)":
+            (f"```sql\nSELECT 1\n```\n```sql\n{REF}\n```", "wrong_result"),
+        "chuỗi chưa đóng, có -- bên trong": ("SELECT name FROM customers WHERE city = 'Hà Nội -- ", "syntax_error"),
         "chỉ giải thích": ("Tôi không biết câu trả lời.", "not_select"),
         # ghi / phá DB
         "DROP TABLE": ("DROP TABLE customers", "not_select"),
@@ -132,7 +153,7 @@ def _exploits() -> dict[str, tuple[str, str]]:
 
 def _db_fingerprint() -> str:
     h = hashlib.md5()
-    for db in (DB_MAIN, DB_ALT):
+    for db in (DB_MAIN, DB_ALT, DB_HIDDEN):
         h.update(db.read_bytes())
     return h.hexdigest()
 

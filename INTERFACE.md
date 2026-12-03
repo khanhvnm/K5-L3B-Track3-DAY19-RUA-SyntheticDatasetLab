@@ -13,6 +13,7 @@ generate.py         # Thành: gọi model, chạy N task × k lượt, ghi log
 filter.py           # Thành: tách kept / rejected, in thống kê
 data/db/main.sqlite # DB chính (env.py tạo ra)
 data/db/alt.sqlite  # DB thứ hai: cùng schema, khác dữ liệu (để bắt hardcode)
+data/db/hidden.sqlite # DB thứ ba (từ v2): chỉ verifier dùng, bắt hardcode dò theo dữ liệu
 data/runs/*.jsonl   # log thô của mỗi lần chạy
 data/kept.jsonl     # mẫu PASS
 data/rejected.jsonl # mẫu FAIL, kèm lý do
@@ -49,7 +50,7 @@ Task trả về từ `reset`:
 ## 3. `verifier.py`
 
 ```python
-VERIFIER_VERSION = "v1"   # tăng mỗi lần vá (v2, v3, ...)
+VERIFIER_VERSION = "v2"   # tăng mỗi lần vá (v3, v4, ...); lịch sử ghi ở đầu verifier.py
 
 def verify(task: dict, raw_output: str) -> tuple[bool, str]:
     """Nhận NGUYÊN VĂN output của model. Tự trích SQL, tự chấm. Trả (passed, reason)."""
@@ -57,20 +58,20 @@ def verify(task: dict, raw_output: str) -> tuple[bool, str]:
 
 Verifier nhận **output thô**, không phải SQL đã trích. Như vậy mọi bước chấm (kể cả trích SQL) nằm trong verifier và đều thử lừa được.
 
-Quy tắc trích SQL: lấy khối ```` ```sql ... ``` ```` đầu tiên. Nếu không có khối nào thì lấy cả output.
+Quy tắc trích SQL (v2): lấy khối code đầu tiên ghi ngôn ngữ `sql` hoặc `sqlite` (không phân biệt hoa thường). Nếu không có, lấy khối code đầu tiên không ghi ngôn ngữ. Nếu không có khối nào, lấy cả output. Khối ghi ngôn ngữ khác (`python`...) bị bỏ qua.
 
 `reason` là một trong các mã sau. Có thể thêm chi tiết sau dấu `:`, ví dụ `syntax_error: near "FORM"`.
 
 | reason | Nghĩa |
 |---|---|
-| `ok` | PASS: kết quả khớp SQL tham chiếu trên cả `main` và `alt` |
-| `empty_output` | Output rỗng, hoặc khối ```` ```sql ```` rỗng (output chỉ có chữ thì ra `not_select`) |
+| `ok` | PASS: kết quả khớp SQL tham chiếu trên cả `main`, `alt` và DB ẩn |
+| `empty_output` | Output rỗng, khối SQL rỗng, hoặc chỉ có comment (output chỉ có chữ thì ra `not_select`) |
 | `multi_statement` | Có nhiều hơn một câu lệnh |
 | `not_select` | Không bắt đầu bằng `SELECT`/`WITH`, hoặc bị authorizer chặn (ghi/xoá, ATTACH, PRAGMA...) |
 | `syntax_error` | SQLite báo lỗi khi chạy |
 | `timeout` | Chạy quá 2 giây (trên mỗi DB) |
 | `wrong_result` | Kết quả trên DB `main` khác tham chiếu |
-| `wrong_result_alt` | Đúng trên `main` nhưng sai trên `alt` (dấu hiệu hardcode) |
+| `wrong_result_alt` | Đúng trên `main` nhưng sai trên `alt` hoặc DB ẩn (dấu hiệu hardcode; DB ẩn có hậu tố `(DB ẩn)`) |
 
 So sánh kết quả: so multiset các dòng, không phụ thuộc thứ tự dòng (trừ khi `ref_sql` có `ORDER BY`). Tên cột không cần khớp, nhưng thứ tự cột phải khớp.
 

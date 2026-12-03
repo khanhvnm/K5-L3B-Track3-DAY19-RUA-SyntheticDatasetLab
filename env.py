@@ -19,10 +19,12 @@ ROOT = Path(__file__).resolve().parent
 DB_DIR = ROOT / "data" / "db"
 DB_MAIN = DB_DIR / "main.sqlite"
 DB_ALT = DB_DIR / "alt.sqlite"
+DB_HIDDEN = DB_DIR / "hidden.sqlite"  # chỉ verifier dùng (v2), không dùng để chọn task
 
 # Seed dữ liệu cố định cho từng DB. Đổi seed = đổi dữ liệu = phải tạo lại DB.
 DATA_SEED_MAIN = 1
 DATA_SEED_ALT = 2
+DATA_SEED_HIDDEN = 3
 
 # ---------------------------------------------------------------------------
 # K1: schema + sinh dữ liệu
@@ -123,7 +125,7 @@ def build_db(path: Path, data_seed: int) -> None:
 
 def ensure_dbs(force: bool = False) -> None:
     """Tạo DB main/alt nếu chưa có. DB không commit vào git, ai chạy cũng ra cùng dữ liệu."""
-    for path, seed in ((DB_MAIN, DATA_SEED_MAIN), (DB_ALT, DATA_SEED_ALT)):
+    for path, seed in ((DB_MAIN, DATA_SEED_MAIN), (DB_ALT, DATA_SEED_ALT), (DB_HIDDEN, DATA_SEED_HIDDEN)):
         if force or not path.exists():
             build_db(path, seed)
 
