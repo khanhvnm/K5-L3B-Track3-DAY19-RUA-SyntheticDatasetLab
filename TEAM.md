@@ -6,10 +6,10 @@ Hai phần: **environment** (task + verifier) và **dataset** (sinh → chấm �
 
 ## Thông tin nhóm
 
-- Tên nhóm (`TenNhom`, không dấu, không khoảng trắng):
-- Lớp: `L3A` / `L3B`
+- Tên nhóm: RUA
+- Lớp: `L3B`
 - Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được):
-- Task nhóm chọn:
+- Task nhóm chọn: **Text-to-SQL trên DB SQLite nhỏ.** Model nhận schema + câu hỏi tiếng Việt và viết một câu `SELECT`. Verifier chạy SQL của model và SQL tham chiếu trên DB (mở read-only), so tập kết quả không phụ thuộc thứ tự dòng, rồi chạy lại trên một DB thứ hai có dữ liệu khác để bắt đáp án hardcode. Kết quả là PASS hoặc FAIL kèm lý do (lỗi cú pháp, câu lệnh không phải SELECT, timeout, sai kết quả). Độ khó chỉnh bằng số bảng JOIN, GROUP BY/HAVING và subquery.
 
 ## Thành viên
 
@@ -23,24 +23,38 @@ Vai do nhóm tự chia theo hai phần của lab:
 
 | STT | Họ và tên | MSSV | Vai |
 | --: | --------- | ---- | --- |
-|   1 |           |      |     |
-|   2 |           |      |     |
+|   1 | Vũ Nam Khánh | 2A202604112 | Environment + Verifier |
+|   2 | Vũ Thành | 2A202603930 | Dataset + README (kiêm thử lừa verifier) |
 |   3 |           |      |     |
 
 ## Cá nhân
 
 Mỗi thành viên tự viết một mục bên dưới (chép mẫu, đổi tiêu đề thành họ tên không dấu và MSSV, ví dụ `## NguyenVanAn-20241234`).
 
-## HoVaTen-MSSV
+## VuNamKhanh-2A202604112
 
 ### Phần việc phụ trách
 
-Phần 1 (environment, verifier) hay phần 2 (sinh, chấm, lọc), và file nào.
+Phần 1 (environment, verifier). Dự kiến các file: `env.py` (tạo DB SQLite, `reset(seed)` sinh câu hỏi + SQL tham chiếu), `verifier.py` (`verify(task, sql) -> (pass, reason)`), `test_verifier.py`.
 
 ### Đóng góp cụ thể
 
-Task làm gì và verifier kiểm điều kiện nào. Ca đã thử lừa: verifier chấm gì, vá thế nào nếu lách được. Nếu phụ trách dataset: sinh bao nhiêu, giữ bao nhiêu, vì sao loại. Nếu dùng AI coding assistant, ghi một dòng ở đây và trong README.
+_(Điền sau khi làm: verifier kiểm những điều kiện nào; các ca lừa do Thành đưa ra, verifier chấm gì, vá thế nào.)_
 
 ### Bằng chứng
 
-Đường dẫn file hoặc mã commit. Một lệnh hoặc một lần chạy người khác tính lại được (số sinh, số giữ, số loại). Phần chưa chạy: ghi đúng tình trạng trong mục này và trong README.
+_(Điền sau: đường dẫn file, mã commit, lệnh chạy test verifier.)_
+
+## VuThanh-2A202603930
+
+### Phần việc phụ trách
+
+Phần 2 (sinh, chấm, lọc) và README, kiêm thử lừa verifier. Dự kiến các file: `generate.py` (gọi model, chạy N task × k lượt, ghi log), `filter.py` (lọc và thống kê), `data/kept.jsonl`, `data/rejected.jsonl`, `README.md`.
+
+### Đóng góp cụ thể
+
+_(Điền sau khi làm: model dùng, sinh bao nhiêu, giữ bao nhiêu, vì sao loại; các ca đã thử lừa verifier.)_
+
+### Bằng chứng
+
+_(Điền sau: đường dẫn file, mã commit, lệnh tính lại số sinh / giữ / loại.)_
