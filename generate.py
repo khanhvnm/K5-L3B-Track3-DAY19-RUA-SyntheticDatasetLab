@@ -1,7 +1,7 @@
 """Sinh dữ liệu: gọi model N task x K lượt, chấm bằng verifier, ghi log (xem INTERFACE.md mục 4).
 
 Ví dụ:
-    python generate.py --n 30 --k 3 --model gpt-4o-mini
+    python generate.py --n 30 --k 3
     python generate.py --n 2 --k 1 --dry     # không gọi API, chỉ in prompt
 """
 
@@ -44,9 +44,9 @@ def main():
     ap.add_argument("--n", type=int, default=10, help="số task")
     ap.add_argument("--k", type=int, default=3, help="số lượt mỗi task")
     ap.add_argument("--seed0", type=int, default=0)
-    ap.add_argument("--model", default="gpt-4o-mini")
+    ap.add_argument("--model", default="meta-llama/llama-3.1-8b-instruct")
     ap.add_argument("--temp", type=float, default=0.8)
-    ap.add_argument("--provider", choices=["openai", "openrouter"], default="openai",
+    ap.add_argument("--provider", choices=["openai", "openrouter"], default="openrouter",
                     help="openrouter: dùng OPENROUTER_API_KEY, model dạng meta-llama/llama-3.1-8b-instruct")
     ap.add_argument("--dry", action="store_true", help="không gọi API, chỉ in prompt")
     a = ap.parse_args()

@@ -8,7 +8,7 @@ Hai phần: **environment** (task + verifier) và **dataset** (sinh → chấm �
 
 - Tên nhóm: RUA
 - Lớp: `L3B`
-- Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được):
+- Nơi nộp (repo, notebook hoặc thư mục; hình thức tự do, miễn người khác mở ra và hiểu được):https://github.com/khanhvnm/K5-L3B-Track3-DAY19-RUA-SyntheticDatasetLab
 - Task nhóm chọn: **Text-to-SQL trên DB SQLite nhỏ.** Model nhận schema + câu hỏi tiếng Việt và viết một câu `SELECT`. Verifier chạy SQL của model và SQL tham chiếu trên DB (mở read-only), so tập kết quả không phụ thuộc thứ tự dòng, rồi chạy lại trên một DB thứ hai có dữ liệu khác để bắt đáp án hardcode. Kết quả là PASS hoặc FAIL kèm lý do (lỗi cú pháp, câu lệnh không phải SELECT, timeout, sai kết quả). Độ khó chỉnh bằng số bảng JOIN, GROUP BY/HAVING và subquery.
 
 ## Thành viên
@@ -25,8 +25,6 @@ Vai do nhóm tự chia theo hai phần của lab:
 | --: | --------- | ---- | --- |
 |   1 | Vũ Nam Khánh | 2A202604112 | Environment + Verifier |
 |   2 | Vũ Thành | 2A202603930 | Dataset + README (kiêm thử lừa verifier) |
-|   3 |           |      |     |
-
 ## Cá nhân
 
 Mỗi thành viên tự viết một mục bên dưới (chép mẫu, đổi tiêu đề thành họ tên không dấu và MSSV, ví dụ `## NguyenVanAn-20241234`).
@@ -90,12 +88,43 @@ python try_cheat.py        # 44 ca của Thành: v2 cho 44 OK (v1: 39 OK, 1 lác
 
 ### Phần việc phụ trách
 
-Phần 2 (sinh, chấm, lọc) và README, kiêm thử lừa verifier. Dự kiến các file: `generate.py` (gọi model, chạy N task × k lượt, ghi log), `filter.py` (lọc và thống kê), `data/kept.jsonl`, `data/rejected.jsonl`, `README.md`.
+Phần 2 (sinh, chấm, lọc) và README, kiêm thử lừa verifier.
+
+- [`generate.py`](generate.py): gọi model, chạy N task × k lượt, chấm bằng `verifier.verify`, ghi log vào `data/runs/`.
+- [`filter.py`](filter.py): tách `kept.jsonl` / `rejected.jsonl` từ lần chạy có `verifier_version` mới nhất, in thống kê.
+- [`try_cheat.py`](try_cheat.py) và [`data/cheat_report.md`](data/cheat_report.md): các ca thử lừa verifier.
+- [`README.md`](README.md): README một trang của nhóm (đề bài gốc chuyển sang [`LAB_BRIEF.md`](LAB_BRIEF.md)).
 
 ### Đóng góp cụ thể
 
-_(Điền sau khi làm: model dùng, sinh bao nhiêu, giữ bao nhiêu, vì sao loại; các ca đã thử lừa verifier.)_
+**Model và sinh dữ liệu.** Dùng `meta-llama/llama-3.1-8b-instruct` qua OpenRouter, nhiệt độ 0,8. Bản chính: seed 0–29, mỗi task 3 lượt, verifier v2.
+
+**Số liệu** (log `data/runs/run_v2_20261203_163121.jsonl`): sinh **90** lượt, giữ **58** (64,4%), loại **32**. Lý do loại: `syntax_error` 16, `wrong_result` 15, `wrong_result_alt` 1. Theo level: 22/24, 15/24, 14/21, 7/21. Tôi đã chấm lại từng `raw_output` bằng verifier v2: 0/90 lệch so với `passed` / `reason` trong log; prompt, `level`, `task_id` cũng khớp `env.py`.
+
+**Thử lừa verifier** (`try_cheat.py`, 44 ca): SQL hợp lệ viết nhiều kiểu, sai kết quả, ghi/phá DB, hardcode, ngốn tài nguyên. Trên v1: 39 ca đúng, 1 lách được, 3 chấm oan SQL đúng, 1 sai mã lý do. Chi tiết:
+
+- **Lách được:** SQL gõ cứng kết quả của cả `main` lẫn `alt`, dò DB bằng `customers.id = 1`, đã PASS. Khánh vá ở v2 bằng DB ẩn thứ ba.
+- **Chấm oan:** comment `-- ...` cuối câu, khối ```` ```sqlite ````, khối ```` ``` ```` không ghi ngôn ngữ. Khánh vá ở v2.
+- **Sai mã lý do:** output chỉ có comment ra `syntax_error`, nên đổi thành `empty_output`.
+- Mọi ca ghi/phá DB bị chặn, hash file DB không đổi sau khi chạy.
+- Chưa chứng minh được: ca hàm nặng `randomblob` 60 MB chạy 0,4 giây, dưới hạn timeout 2 giây.
+
+Sau khi vá, v2 cho 44/44 ca đúng kỳ vọng.
+
+**AI coding assistant:** tôi dùng Claude Code để viết `generate.py`, `filter.py`, `try_cheat.py` và bản nháp README, rồi tự chạy, kiểm số liệu và duyệt.
 
 ### Bằng chứng
 
-_(Điền sau: đường dẫn file, mã commit, lệnh tính lại số sinh / giữ / loại.)_
+Commit (`git log --author=Vuthanh2508`):
+
+- `068ae8b` feat(dataset): generator và ca thử lừa verifier (T1-T3)
+- `d5e8ebb` feat(dataset): filter và lần chạy chính, 90 lượt (T4-T5)
+
+Lệnh tính lại (không gọi API):
+
+```bash
+python filter.py            # in: tổng lượt 90, giữ 58, loại 32, loại theo lý do, pass rate theo level
+python try_cheat.py         # 44 ca; v2 cho 44 OK
+```
+
+Lệnh chạy lại từ đầu (tốn API, và ở nhiệt độ 0,8 sẽ ra số khác): `python generate.py --provider openrouter --model meta-llama/llama-3.1-8b-instruct --n 30 --k 3`.
