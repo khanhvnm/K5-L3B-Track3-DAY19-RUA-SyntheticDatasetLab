@@ -7,6 +7,8 @@ Ví dụ:
 
 import argparse
 import json
+import os
+import re
 import sys
 import time
 from datetime import datetime
@@ -44,10 +46,12 @@ def main():
     ap.add_argument("--seed0", type=int, default=0)
     ap.add_argument("--model", default="gpt-4o-mini")
     ap.add_argument("--temp", type=float, default=0.8)
+    ap.add_argument("--provider", choices=["openai", "openrouter"], default="openai",
+                    help="openrouter: dùng OPENROUTER_API_KEY, model dạng meta-llama/llama-3.1-8b-instruct")
     ap.add_argument("--dry", action="store_true", help="không gọi API, chỉ in prompt")
     a = ap.parse_args()
-    # o-series không nhận temperature
-    temp = None if a.model.startswith("o") else a.temp
+    # o-series của OpenAI (o1, o3, o4-mini...) không nhận temperature
+    temp = None if re.match(r"(openai/)?o\d", a.model) else a.temp
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -63,7 +67,13 @@ def main():
     except ImportError:
         sys.exit("Chưa có verifier.py (phần của Khánh). Pull về rồi chạy lại.")
     from openai import OpenAI
-    client = OpenAI()
+    if a.provider == "openrouter":
+        key = os.getenv("OPENROUTER_API_KEY")
+        if not key:
+            sys.exit("Thiếu OPENROUTER_API_KEY trong .env")
+        client = OpenAI(api_key=key, base_url="https://openrouter.ai/api/v1")
+    else:
+        client = OpenAI()
 
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     path = RUNS_DIR / f"run_{verifier.VERIFIER_VERSION}_{datetime.now():%Y%m%d_%H%M%S}.jsonl"
