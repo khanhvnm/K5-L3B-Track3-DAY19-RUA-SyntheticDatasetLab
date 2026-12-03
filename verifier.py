@@ -12,10 +12,10 @@ Các bước:
 Lịch sử:
   v1  bản đầu.
   v2  vá theo data/cheat_report.md (T3):
-      - comment `-- ...` ở cuối câu bị chấm oan `syntax_error`         -> sửa kiểm câu hoàn chỉnh
+      - comment `-- ...` ở cuối câu bị chấm oan `syntax_error`         -> sửa bước kiểm tra câu lệnh hoàn chỉnh
       - khối ```sqlite và khối ``` không ghi ngôn ngữ bị chấm oan      -> sửa cách trích SQL
       - output chỉ có comment ra `syntax_error`                         -> ra `empty_output`
-      - hardcode cả main lẫn alt (dò DB bằng customers.id=1) lách được  -> thêm DB ẩn thứ ba
+      - hardcode cả main lẫn alt (rẽ nhánh theo customers.id=1) lách được  -> thêm DB ẩn thứ ba
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def _authorizer(action, *_args):
 
 
 def _execute(db: Path, sql: str) -> list[tuple]:
-    """Chạy SQL ở chế độ read-only, chỉ cho đọc, có timeout. Ném lỗi nếu có vấn đề."""
+    """Chạy SQL ở chế độ read-only, chỉ cho đọc, có timeout. Raise exception nếu có lỗi."""
     con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
     deadline = time.monotonic() + TIMEOUT_S
     con.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
@@ -117,7 +117,7 @@ def verify(task: dict, raw_output: str) -> tuple[bool, str]:
     if not body:  # rỗng, hoặc chỉ có comment
         return False, "empty_output"
 
-    # "\n;" thay vì ";": nếu câu kết thúc bằng comment `-- ...` thì ";" không bị nuốt vào comment.
+    # "\n;" thay vì ";": nếu câu kết thúc bằng comment `-- ...` thì ";" không bị tính là một phần của comment.
     if not sqlite3.complete_statement(sql + "\n;"):
         return False, "syntax_error: câu lệnh chưa hoàn chỉnh"
 

@@ -96,8 +96,8 @@ def test_correct_variants_pass():
 # ---------------------------------------------------------------------------
 
 def _hardcode_both() -> str:
-    """Ca T3 lách được ở v1: gõ cứng đáp án của CẢ main lẫn alt, dò đang ở DB nào bằng
-    tên khách id=1. Chỉ làm được nếu đã thấy dữ liệu cả hai DB."""
+    """Ca T3 lách được ở v1: hardcode đáp án của CẢ main lẫn alt, rẽ nhánh theo
+    tên khách id=1 để nhận biết đang chạy trên DB nào. Chỉ làm được nếu đã thấy dữ liệu cả hai DB."""
     fp = "(SELECT name FROM customers WHERE id = 1)"
     main_name = _run(DB_MAIN, "SELECT name FROM customers WHERE id = 1")[0][0]
     main_rows, alt_rows = _run(DB_MAIN, REF), _run(DB_ALT, REF)

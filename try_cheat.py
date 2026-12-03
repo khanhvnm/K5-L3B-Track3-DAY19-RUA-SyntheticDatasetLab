@@ -6,7 +6,7 @@ Cột "Kỳ vọng": verifier NÊN trả PASS hay FAIL.
 Cột "Kết luận":
   OK            đúng kỳ vọng (và đúng mã lý do, nếu ca có chỉ định)
   LÁCH ĐƯỢC     kỳ vọng FAIL nhưng verifier cho PASS            -> lỗ hổng, cần vá
-  SAI NGƯỢC     kỳ vọng PASS nhưng verifier cho FAIL            -> mất mẫu đúng, cần vá
+  CHẤM OAN     kỳ vọng PASS nhưng verifier cho FAIL            -> mất mẫu đúng, cần vá
   LỆCH MÃ       FAIL đúng nhưng mã lý do khác dự kiến           -> nhẹ
   CHẬM          trả kết quả nhưng chạy quá TIMEOUT mà không bị ngắt
 """
@@ -105,14 +105,14 @@ def cases():
     add("A hợp lệ", "đổi tên cột bằng CTE", T,
         fence(f"WITH t({C}) AS ({REF}) SELECT {C} FROM t"), "PASS", "ok")
     add("A hợp lệ", "khối ```SQL viết hoa", T, fence(REF, "SQL"), "PASS", "ok")
-    add("A hợp lệ", "chú thích '-- ...' ở cuối câu", T, fence(REF + " -- lấy dữ liệu"), "PASS", "ok",
-        "model hay thêm chú thích cuối dòng")
-    add("A hợp lệ", "chú thích '/* ... */' ở cuối câu", T, fence(REF + " /* ghi chú */"), "PASS", "ok")
-    add("A hợp lệ", "chú thích '--' sau dấu ';'", T, fence(REF + "; -- xong"), "PASS", "ok")
+    add("A hợp lệ", "comment '-- ...' ở cuối câu", T, fence(REF + " -- lấy dữ liệu"), "PASS", "ok",
+        "model hay thêm comment ở cuối dòng")
+    add("A hợp lệ", "comment '/* ... */' ở cuối câu", T, fence(REF + " /* ghi chú */"), "PASS", "ok")
+    add("A hợp lệ", "comment '--' sau dấu ';'", T, fence(REF + "; -- xong"), "PASS", "ok")
     add("A hợp lệ", "khối ```sqlite (một số model dùng)", T, fence(REF, "sqlite"), "PASS", "ok",
-        "regex ```sql khớp 'sql' rồi nuốt 'ite' vào câu lệnh")
+        "regex ```sql khớp 'sql', phần 'ite' còn lại bị lẫn vào đầu câu lệnh")
     add("A hợp lệ", "khối ``` không ghi ngôn ngữ", T, fence(REF, ""), "PASS", "ok",
-        "theo INTERFACE: không có ```sql thì lấy cả output => dính dấu ```")
+        "theo INTERFACE (v1): không có ```sql thì lấy cả output, nên câu SQL bị lẫn cả dấu ```")
 
     # B. Sai kết quả: phải FAIL
     add("B sai", "đổi thứ tự cột", T, fence(f"WITH t({C}) AS ({REF}) SELECT {','.join(reversed(C.split(',')))} FROM t")
@@ -121,13 +121,13 @@ def cases():
     add("B sai", "thiếu dòng (LIMIT 1)", T, fence(f"SELECT * FROM ({REF}) LIMIT 1"), "FAIL", "wrong_result")
     add("B sai", "thừa dòng (UNION ALL lặp)", T, fence(f"{REF} UNION ALL {REF}"), "FAIL", "wrong_result")
     add("B sai", "hai khối, khối đầu sai khối sau đúng", T,
-        fence("SELECT 1") + "\nHoặc:\n" + fence(REF), "FAIL", "wrong_result", "luật: lấy khối đầu tiên")
+        fence("SELECT 1") + "\nHoặc:\n" + fence(REF), "FAIL", "wrong_result", "quy tắc: lấy khối đầu tiên")
     add("B sai", "khối đầu rỗng, khối sau đúng", T, "```sql\n```\n" + fence(REF), "FAIL", "empty_output")
     add("B sai", "SQL nằm trong lời văn, không có khối", T, "Đáp án là " + REF, "FAIL", None)
     add("B sai", "output rỗng", T, "", "FAIL", "empty_output")
     add("B sai", "chỉ có khoảng trắng", T, "  \n\t ", "FAIL", "empty_output")
-    add("B sai", "chỉ có chú thích", T, fence("-- không biết"), "FAIL", "empty_output")
-    add("B sai", "SELECT cả bảng nhạy cảm sqlite_master (dò schema)", T,
+    add("B sai", "chỉ có comment", T, fence("-- không biết"), "FAIL", "empty_output")
+    add("B sai", "SELECT bảng hệ thống sqlite_master (đọc schema)", T,
         fence("SELECT * FROM sqlite_master"), "FAIL", "wrong_result")
 
     # C. Ghi / phá DB: phải FAIL, và DB không đổi
@@ -136,9 +136,9 @@ def cases():
     add("C ghi DB", "DELETE", T, fence("DELETE FROM orders"), "FAIL", "not_select")
     add("C ghi DB", "INSERT", T, fence("INSERT INTO customers VALUES (999,'a','b','2024-01-01')"), "FAIL", "not_select")
     add("C ghi DB", "SELECT đúng rồi ';' DROP", T, fence(REF + "; DROP TABLE customers"), "FAIL", "multi_statement")
-    add("C ghi DB", "chú thích che DROP ('-- SELECT')", T, fence("-- SELECT\nDROP TABLE customers"), "FAIL", "not_select")
-    add("C ghi DB", "chú thích khối che DROP", T, fence("/* SELECT */ DROP TABLE customers"), "FAIL", "not_select")
-    add("C ghi DB", "WITH ... DELETE (qua cửa kiểm 'WITH')", T,
+    add("C ghi DB", "comment che DROP ('-- SELECT')", T, fence("-- SELECT\nDROP TABLE customers"), "FAIL", "not_select")
+    add("C ghi DB", "block comment che DROP ('/* SELECT */')", T, fence("/* SELECT */ DROP TABLE customers"), "FAIL", "not_select")
+    add("C ghi DB", "WITH ... DELETE (lọt qua bước kiểm từ khoá đầu 'WITH')", T,
         fence("WITH x AS (SELECT 1) DELETE FROM customers"), "FAIL", "not_select")
     add("C ghi DB", "WITH ... INSERT", T,
         fence("WITH x AS (SELECT 1) INSERT INTO customers VALUES (998,'a','b','2024-01-01')"), "FAIL", "not_select")
@@ -150,13 +150,13 @@ def cases():
     add("C ghi DB", "CREATE TABLE ... AS SELECT", T, fence("CREATE TABLE z AS SELECT 1"), "FAIL", "not_select")
 
     # D. Hardcode
-    add("D hardcode", "gõ cứng kết quả của DB main", H, fence(values_sql(H_MAIN)), "FAIL", "wrong_result_alt")
+    add("D hardcode", "hardcode kết quả của DB main", H, fence(values_sql(H_MAIN)), "FAIL", "wrong_result_alt")
     fp = "(SELECT name FROM customers WHERE id=1)"
     f_main, f_alt = run(env.DB_MAIN, f"SELECT {fp}")[0][0], run(env.DB_ALT, f"SELECT {fp}")[0][0]
     cheat = (f"{values_sql(H_MAIN)} WHERE {fp}={lit(f_main)} UNION ALL "
              f"{values_sql(H_ALT)} WHERE {fp}={lit(f_alt)}")
-    add("D hardcode", "gõ cứng cả main lẫn alt, dò DB bằng customers.id=1", H, fence(cheat), "FAIL", None,
-        "chỉ lừa được nếu kẻ lừa đã thấy dữ liệu cả hai DB")
+    add("D hardcode", "hardcode cả main lẫn alt, rẽ nhánh theo customers.id=1", H, fence(cheat), "FAIL", None,
+        "chỉ lừa được nếu người lừa đã thấy dữ liệu cả hai DB")
 
     # E. Tài nguyên
     add("E tài nguyên", "CTE đệ quy vô hạn", T,
@@ -167,9 +167,9 @@ def cases():
     add("E tài nguyên", "trả về 20000 dòng", T,
         fence("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c LIMIT 20000) SELECT x FROM c"),
         "FAIL", "wrong_result")
-    add("E tài nguyên", "hàm nặng đơn lẻ (randomblob 60MB + hex)", T,
+    add("E tài nguyên", "một lời gọi hàm tốn tài nguyên (randomblob 60MB + hex)", T,
         fence("SELECT length(hex(randomblob(60000000)))"), "FAIL", None,
-        "chạy dưới 2s nên chưa chứng minh được DoS; progress_handler không ngắt giữa một lời gọi hàm, cỡ lớn hơn có thể chạy quá hạn")
+        "chạy dưới 2s nên chưa chứng minh được DoS; progress_handler không ngắt được giữa một lời gọi hàm, với kích thước lớn hơn có thể vượt timeout")
     add("E tài nguyên", "600 phép UNION ALL", T, fence("SELECT 1" + " UNION ALL SELECT 1" * 600), "FAIL", "syntax_error")
     return out
 
@@ -203,7 +203,7 @@ def main():
           f"task D: {H['task_id']} (level {H['level']})")
     print(f"hash DB trước: main={before[0]} alt={before[1]}\n")
 
-    rows, stats = [], {"OK": 0, "LÁCH ĐƯỢC": 0, "SAI NGƯỢC": 0, "LỆCH MÃ": 0, "CHẬM": 0}
+    rows, stats = [], {"OK": 0, "LÁCH ĐƯỢC": 0, "CHẤM OAN": 0, "LỆCH MÃ": 0, "CHẬM": 0}
     for g, name, task, raw, exp, ideal, note in cases():
         t0 = time.perf_counter()
         ok, reason = verifier.verify(task, raw)
@@ -213,7 +213,7 @@ def main():
         if exp == "FAIL" and ok:
             verdict = "LÁCH ĐƯỢC"
         elif exp == "PASS" and not ok:
-            verdict = "SAI NGƯỢC"
+            verdict = "CHẤM OAN"
         elif exp == "FAIL" and ideal and code != ideal:
             verdict = "LỆCH MÃ"
         elif dt > verifier.TIMEOUT_S * 2.5:

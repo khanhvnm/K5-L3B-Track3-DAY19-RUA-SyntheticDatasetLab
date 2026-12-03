@@ -21,21 +21,21 @@ SQL tham chiếu PASS 400/400 task.
 
 44 ca trong `try_cheat.py`, chi tiết ở [data/cheat_report.md](data/cheat_report.md).
 
-| | Đúng kỳ vọng | Lách được | Chấm oan SQL đúng | Sai mã lý do |
+| | Đúng kỳ vọng | Lách được (false positive) | Chấm oan SQL đúng (false negative) | Sai mã lý do |
 |---|---|---|---|---|
 | v1 | 39 | 1 | 3 | 1 |
 | v2 | **44** | 0 | 0 | 0 |
 
-- **Lách được ở v1:** gõ cứng đáp án của cả `main` lẫn `alt`, chọn nhánh bằng `(SELECT name FROM customers WHERE id=1)`. v2 vá bằng DB ẩn thứ ba.
-- **Chấm oan ở v1:** comment `--` ở cuối câu, khối ```` ```sqlite ````, khối ```` ``` ```` không ghi ngôn ngữ. v2 sửa bước kiểm câu và bước trích SQL.
+- **Lách được ở v1:** hardcode đáp án của cả `main` lẫn `alt`, rẽ nhánh theo `(SELECT name FROM customers WHERE id=1)` để nhận biết đang chạy trên DB nào. v2 vá bằng DB ẩn thứ ba.
+- **Chấm oan ở v1:** comment `--` ở cuối câu, khối ```` ```sqlite ````, khối ```` ``` ```` không ghi ngôn ngữ. v2 sửa bước kiểm tra câu lệnh hoàn chỉnh và bước trích SQL.
 - **Ghi/phá DB:** mọi ca (`DROP`, `WITH ... DELETE`, `ATTACH`, `VACUUM INTO`, `load_extension`…) đều bị chặn; hash file DB không đổi.
-- **Chưa chứng minh được:** ca `randomblob` 60 MB chạy khoảng 0,25 giây, dưới hạn timeout. `progress_handler` không ngắt giữa một lời gọi hàm, nên cỡ lớn hơn có thể vượt hạn.
+- **Chưa chứng minh được:** ca `randomblob` 60 MB chạy khoảng 0,25 giây, dưới ngưỡng timeout. `progress_handler` không ngắt được giữa một lời gọi hàm, nên với kích thước lớn hơn có thể vượt timeout.
 
 ## Dataset
 
 **Cấu hình:**
 
-- Model `meta-llama/llama-3.1-8b-instruct` (model mở 8B) qua OpenRouter, nhiệt độ 0,8, verifier v2. Lần chạy không tốn phí.
+- Model `meta-llama/llama-3.1-8b-instruct` (model open-weights 8B) qua OpenRouter, `temperature` 0,8, verifier v2. Lần chạy không tốn phí.
 - Seed 0–29 × 3 lượt.
 - Log: `data/runs/run_v2_20261203_163121.jsonl`.
 
@@ -63,18 +63,18 @@ Level 1 dễ nhất, level 4 khó nhất. Level 2 và 3 tương đương (chênh
 
 **Mẫu bị loại:**
 
-- `s0003` · `wrong_result_alt: 7 dòng, cần 8`. Câu có dạng `A OR B OR C AND status = 'completed'`. Vì `AND` ưu tiên hơn `OR`, điều kiện `completed` chỉ gắn vào tháng 6. Câu này vô tình đúng trên `main`, chỉ DB `alt` bắt được.
+- `s0003` · `wrong_result_alt: 7 dòng, cần 8`. Câu có dạng `A OR B OR C AND status = 'completed'`. Vì `AND` có độ ưu tiên (precedence) cao hơn `OR`, điều kiện `completed` chỉ gắn vào tháng 6. Câu này vô tình đúng trên `main`, chỉ DB `alt` bắt được.
 - `s0005` · `syntax_error: no such column: T2.name`. `T2` là `order_items`, còn cột `name` nằm ở `products`.
 - `s0003` · `wrong_result: 0 dòng, cần 5`. "Không có đơn" bị viết thành `JOIN orders ... NOT IN ('completed')`, làm mất những khách chưa đặt đơn nào.
 
 ## Giới hạn
 
-- **Quy mô nhỏ:** 1 model, 30 task, 90 lượt. Pass rate có sai số khoảng ±10 điểm, và 3 lượt của cùng một task không độc lập.
-- **Không tất định:** chạy lại ở nhiệt độ 0,8 sẽ ra số khác; các số trên chỉ đúng cho log đi kèm.
+- **Quy mô nhỏ:** 1 model, 30 task, 90 lượt. Pass rate có sai số khoảng ±10 điểm phần trăm, và 3 lượt của cùng một task không độc lập.
+- **Không tất định:** chạy lại với `temperature` 0,8 sẽ ra số khác; các số trên chỉ đúng cho log đi kèm.
 - **Ít đa dạng:** DB nhỏ (40 khách, 150 đơn), 16 template. Seed 0–29 chỉ có 27 câu hỏi khác nhau.
 - **DB ẩn không bí mật:** seed nằm trong `env.py`. Nó chặn được model, không chặn được người đọc code.
 - **Verifier chỉ so trên 3 DB:** SQL sai nhưng khớp kết quả trên cả 3 DB vẫn PASS. Chưa template nào dùng `ORDER BY` (nếu có, verifier sẽ so cả thứ tự dòng).
-- **Chưa chạy:** model khác, nhiệt độ khác, độ ổn định giữa các lần chạy.
+- **Chưa chạy:** model khác, `temperature` khác, độ ổn định giữa các lần chạy.
 
 ## Tái lập
 
@@ -86,7 +86,7 @@ python try_cheat.py           # 44 ca -> data/cheat_report.md
 python filter.py --run data/runs/run_v2_20261203_163121.jsonl   # đếm lại mọi số ở mục Dataset, không gọi API
 ```
 
-Sinh lại từ đầu (cần `OPENROUTER_API_KEY` trong `.env`; số sẽ khác vì nhiệt độ 0,8):
+Sinh lại từ đầu (cần `OPENROUTER_API_KEY` trong `.env`; số sẽ khác vì `temperature` 0,8):
 
 ```powershell
 python generate.py --provider openrouter --model meta-llama/llama-3.1-8b-instruct --n 30 --k 3

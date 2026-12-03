@@ -17,7 +17,7 @@ try_cheat.py          # Thành: 44 ca thử lừa verifier
 data/cheat_report.md  # kết quả của try_cheat.py
 data/db/main.sqlite   # DB chính (env.py tạo ra, không commit)
 data/db/alt.sqlite    # DB thứ hai: cùng schema, khác dữ liệu, để bắt hardcode
-data/db/hidden.sqlite # DB thứ ba (từ v2): chỉ verifier dùng, bắt hardcode dò theo dữ liệu
+data/db/hidden.sqlite # DB thứ ba (từ v2): chỉ verifier dùng, bắt hardcode rẽ nhánh theo dữ liệu
 data/runs/*.jsonl     # log thô, mỗi lần chạy một file
 data/kept.jsonl       # mẫu PASS
 data/rejected.jsonl   # mẫu FAIL, kèm lý do
@@ -88,7 +88,7 @@ So sánh kết quả:
 
 - So như multiset các dòng, không phụ thuộc thứ tự dòng. Ngoại lệ: nếu `ref_sql` có `ORDER BY` thì so cả thứ tự dòng (hiện chưa template nào dùng).
 - Tên cột không cần khớp, nhưng thứ tự cột phải khớp.
-- Số thực được làm tròn 6 chữ số trước khi so.
+- Số thực được làm tròn đến 6 chữ số thập phân trước khi so.
 
 ## 4. Định dạng log (`data/runs/*.jsonl`)
 

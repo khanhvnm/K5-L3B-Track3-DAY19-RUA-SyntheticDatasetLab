@@ -1,6 +1,6 @@
 """Environment cho task Text-to-SQL (xem INTERFACE.md).
 
-K1: tạo 2 DB SQLite cùng schema, khác dữ liệu (main, alt), sinh tất định từ seed.
+K1: tạo 3 DB SQLite cùng schema, khác dữ liệu (main, alt, hidden), sinh tất định từ seed.
 K2: reset(seed) / build_prompt(task).
 K3: 16 template câu hỏi chia 4 level (1 bảng, JOIN, GROUP BY/HAVING, subquery).
 
@@ -124,7 +124,7 @@ def build_db(path: Path, data_seed: int) -> None:
 
 
 def ensure_dbs(force: bool = False) -> None:
-    """Tạo DB main/alt nếu chưa có. DB không commit vào git, ai chạy cũng ra cùng dữ liệu."""
+    """Tạo DB main/alt/hidden nếu chưa có. DB không commit vào git, ai chạy cũng ra cùng dữ liệu."""
     for path, seed in ((DB_MAIN, DATA_SEED_MAIN), (DB_ALT, DATA_SEED_ALT), (DB_HIDDEN, DATA_SEED_HIDDEN)):
         if force or not path.exists():
             build_db(path, seed)

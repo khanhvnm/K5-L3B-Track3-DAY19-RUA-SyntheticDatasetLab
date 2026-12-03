@@ -35,9 +35,9 @@ Mỗi thành viên tự viết một mục bên dưới (chép mẫu, đổi ti�
 
 ### Phần việc phụ trách
 
-Phần 1 (environment, verifier), và hợp đồng interface chung giữa hai phần.
+Phần 1 (environment, verifier), và interface chung giữa hai phần.
 
-- [`INTERFACE.md`](INTERFACE.md): chữ ký `reset` / `verify`, bảng mã `reason`, format log jsonl.
+- [`INTERFACE.md`](INTERFACE.md): signature của `reset` / `verify`, danh sách mã `reason`, format log jsonl.
 - [`env.py`](env.py): tạo 3 DB SQLite, `reset(seed)`, `build_prompt(task)`, 16 template câu hỏi.
 - [`verifier.py`](verifier.py): `verify(task, raw_output) -> (passed, reason)`, hiện ở bản `v2`.
 - [`test_verifier.py`](test_verifier.py): kiểm task giải được, không chấm oan, không bị lừa.
@@ -50,19 +50,19 @@ Phần 1 (environment, verifier), và hợp đồng interface chung giữa hai p
 1. Trích SQL: khối `sql`/`sqlite` đầu tiên, rồi khối không ghi ngôn ngữ, rồi cả output.
 2. Rỗng hoặc chỉ có comment thì `empty_output`. Câu chưa hoàn chỉnh thì `syntax_error`. Không bắt đầu bằng `SELECT`/`WITH` thì `not_select`.
 3. Chạy SQL ở chế độ read-only, kèm authorizer chỉ cho đọc (chặn ghi/xoá, `ATTACH`, `PRAGMA`, `load_extension`) và timeout 2 giây trên mỗi DB. Kết quả quá 10.000 dòng thì FAIL.
-4. So kết quả với SQL tham chiếu: so như multiset (bỏ qua thứ tự dòng), thứ tự cột phải khớp, số thực làm tròn 6 chữ số. So trên `main`, rồi `alt`, rồi `hidden`.
+4. So kết quả với SQL tham chiếu: so như multiset (bỏ qua thứ tự dòng), thứ tự cột phải khớp, số thực làm tròn đến 6 chữ số thập phân. So trên `main`, rồi `alt`, rồi `hidden`.
 
 **Thử lừa và vá.** Trước khi Thành thử, `test_verifier.py` đã có 24 ca lừa: hardcode đáp án, `VALUES`, `DROP`, `WITH ... DELETE`, `; DROP`, cross join, CTE đệ quy vô hạn… Verifier v1 chặn đúng cả 24 ca. Thành chạy độc lập 44 ca (`try_cheat.py`, `data/cheat_report.md`) và tìm ra 5 lỗi ở v1. Tôi vá trong v2:
 
 | Ca | v1 | v2 | Cách vá |
 |---|---|---|---|
-| Hardcode đáp án của cả `main` lẫn `alt`, dò đang ở DB nào bằng `customers.id = 1` | **Lách được** (PASS) | FAIL `wrong_result_alt (DB ẩn)` | Thêm DB thứ ba `hidden` |
-| Comment `-- ...` ở cuối câu | Chấm oan (`syntax_error`) | PASS | Kiểm câu hoàn chỉnh bằng `sql + "\n;"` thay vì `sql + ";"` |
+| Hardcode đáp án của cả `main` lẫn `alt`, rẽ nhánh theo `customers.id = 1` để nhận biết đang chạy trên DB nào | **Lách được** (PASS) | FAIL `wrong_result_alt (DB ẩn)` | Thêm DB thứ ba `hidden` |
+| Comment `-- ...` ở cuối câu | Chấm oan (`syntax_error`) | PASS | Kiểm tra câu lệnh hoàn chỉnh bằng `sql + "\n;"` thay vì `sql + ";"` |
 | Khối ```` ```sqlite ```` | Chấm oan (`not_select`) | PASS | Viết lại cách trích SQL |
 | Khối ```` ``` ```` không ghi ngôn ngữ | Chấm oan (`not_select`) | PASS | Như trên |
 | Output chỉ có comment | `syntax_error` (lệch mã) | `empty_output` | Xoá comment trước khi kiểm rỗng |
 
-Giới hạn còn lại: DB `hidden` không thật sự bí mật vì seed nằm trong code. Nó chặn được model (model chỉ thấy prompt), nhưng không chặn được người đọc code. `progress_handler` cũng không ngắt được giữa một lời gọi hàm nặng đơn lẻ; ca `randomblob` 60MB Thành thử vẫn chạy dưới 2 giây.
+Giới hạn còn lại: DB `hidden` không thật sự bí mật vì seed nằm trong code. Nó chặn được model (model chỉ thấy prompt), nhưng không chặn được người đọc code. `progress_handler` cũng không ngắt được giữa một lời gọi hàm đơn lẻ tốn nhiều tài nguyên; ca `randomblob` 60MB Thành thử vẫn chạy dưới 2 giây.
 
 **AI coding assistant:** tôi dùng Claude Code để dựng khung và review code của `env.py`, `verifier.py`, `test_verifier.py`, `INTERFACE.md`.
 
@@ -100,7 +100,7 @@ Phần 2 (sinh, chấm, lọc) và README, kiêm thử lừa verifier.
 
 ### Đóng góp cụ thể
 
-**Model và sinh dữ liệu.** Dùng `meta-llama/llama-3.1-8b-instruct` (model mở 8B) qua OpenRouter, nhiệt độ 0,8; lần chạy không tốn phí. Bản chính: seed 0–29, mỗi task 3 lượt, verifier v2.
+**Model và sinh dữ liệu.** Dùng `meta-llama/llama-3.1-8b-instruct` (model open-weights 8B) qua OpenRouter, `temperature` 0,8; lần chạy không tốn phí. Lần chạy chính: seed 0–29, mỗi task 3 lượt, verifier v2.
 
 **Số liệu** (log `data/runs/run_v2_20261203_163121.jsonl`):
 
@@ -112,13 +112,13 @@ Phần 2 (sinh, chấm, lọc) và README, kiêm thử lừa verifier.
 
 `filter.py` có tham số `--run <file>` để đếm riêng một lần chạy. Không truyền thì nó gộp mọi log cùng phiên bản verifier.
 
-**Thử lừa verifier** (`try_cheat.py`, 44 ca): SQL hợp lệ viết nhiều kiểu, sai kết quả, ghi/phá DB, hardcode, ngốn tài nguyên. Trên v1: 39 ca đúng, 1 lách được, 3 chấm oan SQL đúng, 1 sai mã lý do. Chi tiết:
+**Thử lừa verifier** (`try_cheat.py`, 44 ca): SQL hợp lệ viết nhiều kiểu, sai kết quả, ghi/phá DB, hardcode, tốn tài nguyên. Trên v1: 39 ca đúng, 1 lách được, 3 chấm oan SQL đúng, 1 sai mã lý do. Chi tiết:
 
-- **Lách được:** SQL gõ cứng kết quả của cả `main` lẫn `alt`, dò DB bằng `customers.id = 1`, đã PASS. Khánh vá ở v2 bằng DB ẩn thứ ba.
+- **Lách được:** SQL hardcode kết quả của cả `main` lẫn `alt`, rẽ nhánh theo `customers.id = 1` để nhận biết DB, đã PASS. Khánh vá ở v2 bằng DB ẩn thứ ba.
 - **Chấm oan:** comment `-- ...` cuối câu, khối ```` ```sqlite ````, khối ```` ``` ```` không ghi ngôn ngữ. Khánh vá ở v2.
 - **Sai mã lý do:** output chỉ có comment ra `syntax_error`, nên đổi thành `empty_output`.
 - Mọi ca ghi/phá DB bị chặn, hash file DB không đổi sau khi chạy.
-- Chưa chứng minh được: ca hàm nặng `randomblob` 60 MB chạy khoảng 0,25 giây (0,24s ở v1, 0,26s ở v2), dưới hạn timeout 2 giây.
+- Chưa chứng minh được: ca gọi hàm tốn tài nguyên `randomblob` 60 MB chạy khoảng 0,25 giây (0,24s ở v1, 0,26s ở v2), dưới ngưỡng timeout 2 giây.
 
 Sau khi vá, v2 cho 44/44 ca đúng kỳ vọng.
 
@@ -139,4 +139,4 @@ python filter.py --run data/runs/run_v2_20261203_163121.jsonl
 python try_cheat.py         # 44 ca; v2 cho 44 OK
 ```
 
-Lệnh chạy lại từ đầu (tốn API, và ở nhiệt độ 0,8 sẽ ra số khác): `python generate.py --provider openrouter --model meta-llama/llama-3.1-8b-instruct --n 30 --k 3`.
+Lệnh chạy lại từ đầu (tốn lượt gọi API, và với `temperature` 0,8 sẽ ra số khác): `python generate.py --provider openrouter --model meta-llama/llama-3.1-8b-instruct --n 30 --k 3`.
