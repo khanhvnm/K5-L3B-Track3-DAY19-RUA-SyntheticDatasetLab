@@ -64,11 +64,11 @@ Quy tắc trích SQL: lấy khối ```` ```sql ... ``` ```` đầu tiên. Nếu 
 | reason | Nghĩa |
 |---|---|
 | `ok` | PASS: kết quả khớp SQL tham chiếu trên cả `main` và `alt` |
-| `empty_output` | Output rỗng hoặc không tìm thấy SQL |
+| `empty_output` | Output rỗng, hoặc khối ```` ```sql ```` rỗng (output chỉ có chữ thì ra `not_select`) |
 | `multi_statement` | Có nhiều hơn một câu lệnh |
-| `not_select` | Không phải câu `SELECT` (hoặc `WITH ... SELECT`) |
+| `not_select` | Không bắt đầu bằng `SELECT`/`WITH`, hoặc bị authorizer chặn (ghi/xoá, ATTACH, PRAGMA...) |
 | `syntax_error` | SQLite báo lỗi khi chạy |
-| `timeout` | Chạy quá 2 giây |
+| `timeout` | Chạy quá 2 giây (trên mỗi DB) |
 | `wrong_result` | Kết quả trên DB `main` khác tham chiếu |
 | `wrong_result_alt` | Đúng trên `main` nhưng sai trên `alt` (dấu hiệu hardcode) |
 
